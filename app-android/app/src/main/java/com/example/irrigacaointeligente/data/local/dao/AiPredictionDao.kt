@@ -11,6 +11,15 @@ interface AiPredictionDao {
     @Insert
     suspend fun insert(prediction: AiPredictionEntity)
 
+    @Insert
+    suspend fun insertAll(predictions: List<AiPredictionEntity>)
+
     @Query("SELECT * FROM ai_predictions ORDER BY timestamp DESC LIMIT 1")
     fun observeLatestPrediction(): Flow<AiPredictionEntity?>
+
+    @Query("SELECT * FROM ai_predictions WHERE timestamp >= :sinceTimestamp ORDER BY timestamp ASC")
+    fun observeSince(sinceTimestamp: Long): Flow<List<AiPredictionEntity>>
+
+    @Query("UPDATE ai_predictions SET wasExecuted = 1 WHERE id = :predictionId")
+    suspend fun markExecuted(predictionId: Long)
 }

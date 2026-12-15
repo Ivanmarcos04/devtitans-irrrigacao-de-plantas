@@ -11,6 +11,9 @@ interface IrrigationEventDao {
     @Insert
     suspend fun insert(event: IrrigationEventEntity): Long
 
+    @Insert
+    suspend fun insertAll(events: List<IrrigationEventEntity>)
+
     @Query("""
         UPDATE irrigation_events 
         SET deliveredVolumeMl = :deliveredMl, status = :status, completedAt = :completedAt 
@@ -23,4 +26,7 @@ interface IrrigationEventDao {
 
     @Query("SELECT * FROM irrigation_events ORDER BY requestedAt DESC LIMIT 20")
     fun observeRecentEvents(): Flow<List<IrrigationEventEntity>>
+
+    @Query("SELECT * FROM irrigation_events WHERE requestedAt >= :sinceTimestamp ORDER BY requestedAt DESC")
+    fun observeEventsSince(sinceTimestamp: Long): Flow<List<IrrigationEventEntity>>
 }

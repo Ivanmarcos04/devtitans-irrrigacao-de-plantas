@@ -63,7 +63,7 @@ abstract class AppDatabase : RoomDatabase() {
                 database.plantProfileDao().insertAll(
                     listOf(
                         PlantProfileEntity(
-                            name = "Hortaliças (Folhosas)",
+                            name = "Hortaliças (Samambaia / Folhosas)",
                             plantType = "Hortaliça",
                             soilType = "Humoso",
                             minSoilMoisture = 60f,
@@ -72,6 +72,17 @@ abstract class AppDatabase : RoomDatabase() {
                             windowEndHour = 9,
                             notes = "Manter solo úmido sem encharcar; evitar rega noturna.",
                             isActive = true
+                        ),
+                        PlantProfileEntity(
+                            name = "Ixória (Ornamental)",
+                            plantType = "Ornamental",
+                            soilType = "Argiloso",
+                            minSoilMoisture = 35f,
+                            maxSoilMoisture = 55f,
+                            windowStartHour = 6,
+                            windowEndHour = 9,
+                            notes = "Necessidade moderada; manter drenagem equilibrada.",
+                            isActive = false
                         ),
                         PlantProfileEntity(
                             name = "Cactos e Suculentas",

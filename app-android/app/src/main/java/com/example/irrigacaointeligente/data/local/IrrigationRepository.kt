@@ -18,6 +18,15 @@ class IrrigationRepository(private val db: AppDatabase) {
     fun getTelemetryHistory(sinceTimestamp: Long): Flow<List<TelemetryEntity>> =
         db.telemetryDao().observeSince(sinceTimestamp)
 
+    fun getTelemetryBetween(startTimestamp: Long, endTimestamp: Long): Flow<List<TelemetryEntity>> =
+        db.telemetryDao().observeBetween(startTimestamp, endTimestamp)
+
+    fun getIrrigationsSince(sinceTimestamp: Long): Flow<List<IrrigationEventEntity>> =
+        db.irrigationEventDao().observeEventsSince(sinceTimestamp)
+
+    fun getPredictionsSince(sinceTimestamp: Long): Flow<List<AiPredictionEntity>> =
+        db.aiPredictionDao().observeSince(sinceTimestamp)
+
     fun getWaterConsumptionSince(sinceTimestamp: Long): Flow<Float> =
         db.irrigationEventDao().observeTotalWaterUsedSince(sinceTimestamp)
 
@@ -50,6 +59,10 @@ class IrrigationRepository(private val db: AppDatabase) {
 
     suspend fun saveAiPrediction(prediction: AiPredictionEntity) {
         db.aiPredictionDao().insert(prediction)
+    }
+
+    suspend fun markPredictionExecuted(predictionId: Long) {
+        db.aiPredictionDao().markExecuted(predictionId)
     }
 
     suspend fun cleanOldTelemetry(daysToKeep: Int = 30) {

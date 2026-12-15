@@ -20,8 +20,14 @@ interface PlantProfileDao {
     @Query("SELECT * FROM plant_profiles ORDER BY name ASC")
     fun observeAll(): Flow<List<PlantProfileEntity>>
 
+    @Query("SELECT COUNT(*) FROM plant_profiles")
+    suspend fun count(): Int
+
     @Query("SELECT * FROM plant_profiles WHERE isActive = 1 LIMIT 1")
     fun observeActiveProfile(): Flow<PlantProfileEntity?>
+
+    @Query("SELECT * FROM plant_profiles WHERE isActive = 1 LIMIT 1")
+    suspend fun getActiveProfile(): PlantProfileEntity?
 
     @Transaction
     suspend fun setActiveProfile(profileId: Long) {
