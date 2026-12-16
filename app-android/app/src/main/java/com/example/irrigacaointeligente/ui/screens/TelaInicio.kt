@@ -8,9 +8,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.irrigacaointeligente.domain.alerta
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
@@ -35,10 +39,6 @@ import com.example.irrigacaointeligente.ui.components.TextoSub
 import com.example.irrigacaointeligente.ui.components.ValorGrande
 import com.example.irrigacaointeligente.ui.theme.Cores
 
-/**
- * Tela 1 – Início (Dashboard): exibe nos 4 KPIs do topo exatamente os 4 sensores do ESP32
- * (Umidade do Solo, Temperatura, Umidade do Ar e Vazão), o gráfico de Umidade do Solo 24 h e a Previsão/Controle da IA.
- */
 @Composable
 fun TelaInicio(vm: IhmViewModel) {
     val agora by vm.agora.collectAsStateWithLifecycle()
@@ -50,6 +50,11 @@ fun TelaInicio(vm: IhmViewModel) {
     val aguaHoje by vm.aguaHojeMl.collectAsStateWithLifecycle()
     val automatico by vm.modoAutomatico.collectAsStateWithLifecycle()
     val fluxoVivo by vm.fluxoInstantaneo.collectAsStateWithLifecycle()
+
+    val rega by vm.rega.collectAsStateWithLifecycle()
+    var perfis by remember { mutableStateOf(false) }
+    LaunchedEffect(rega != null) { if (rega != null) perfis = false }
+    if (perfis) Perfis(vm) { perfis = false }
 
     val ref = agora / MINUTO_MS * MINUTO_MS
     val pMin = perfil?.minSoilMoisture ?: 60f
@@ -63,11 +68,22 @@ fun TelaInicio(vm: IhmViewModel) {
     }
 
     val vpd = ultima?.let { it.vpd ?: calcularVpd(it.airTemperature, it.airHumidity) }
-    val vazaoAtual = if (fluxoVivo > 0f) fluxoVivo else (ultima?.currentFlowMlMin ?: 0f)
+    val vazaoAtual = if (rega != null) fluxoVivo else (ultima?.currentFlowMlMin ?: 0f)
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Os 4 sensores puros da Camada 1 (ESP32): Solo, Temperatura, Umidade do Ar (UR) e Vazão
-        Row(Modifier.fillMaxWidth().height(118.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(perfil?.name ?: "Carregando perfil", color = Cores.Texto, fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextoSub("Solo ${perfil?.soilType ?: "—"}   •   ${perfil?.let { ModeloAmbiente.janelaFormatada(it) } ?: "—"}   •   Simulação")
+            }
+            val aviso = alerta(ultima, agora, pMin, pMax, rega != null)
+            Text(aviso ?: "Leituras normais", color = if (aviso == null) Cores.Turquesa else Cores.Ambar,
+                fontSize = 13.sp)
+            OutlinedButton(onClick = { perfis = true }, enabled = rega == null) { Text("Perfis") }
+        }
+        Row(Modifier.fillMaxWidth().height(112.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val mod = Modifier.weight(1f).fillMaxHeight()
             Cartao("Umidade do solo", mod) {
                 ValorGrande(ultima?.soilMoisturePercent?.fmt() ?: "--", "%")
@@ -91,19 +107,19 @@ fun TelaInicio(vm: IhmViewModel) {
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Cartao(
                 "Umidade do solo · últimas 24 h",
-                Modifier.weight(3f).fillMaxHeight(),
+                Modifier.weight(2f).fillMaxHeight(),
                 extra = {
                     Legenda(
                         listOf(
                             "Umidade (%)" to Cores.Azul,
                             "Faixa ideal" to Cores.Verde,
-                            "Irrigação" to Cores.Azul.copy(alpha = .5f),
+                            "Regas" to Cores.Azul.copy(alpha = .5f),
                         )
                     )
                 },
             ) {
                 GraficoLinha(
-                    series = listOf(Serie(serieSolo, Cores.Azul, preenchimento = Cores.Azul.copy(alpha = .25f))),
+                    series = listOf(Serie(serieSolo, Cores.Azul, "Solo", "%", preenchimento = Cores.Azul.copy(alpha = .25f))),
                     xMin = -24f,
                     xMax = 0f,
                     yEsq = 0f..100f,
@@ -111,30 +127,31 @@ fun TelaInicio(vm: IhmViewModel) {
                     rotuloYEsq = { "${it.toInt()}%" },
                     faixas = listOf(Faixa(pMin, pMax, Cores.Verde.copy(alpha = .10f))),
                     marcadoresX = marcadores,
-                    divisoesX = 8,
+                    divisoesX = 6,
                 )
             }
 
-            Cartao("Previsão IA & Controle", Modifier.weight(1f).fillMaxHeight()) {
+            Cartao("Controle de rega", Modifier.weight(1f).fillMaxHeight()) {
                 val metaRecomendada = pred?.recommendedVolumeMl ?: metaPadraoMl(perfil)
-                val janela = pred?.recommendedWindow ?: perfil?.let { ModeloAmbiente.janelaFormatada(it) } ?: "--"
+                val janela = perfil?.let { ModeloAmbiente.janelaFormatada(it) } ?: "--"
                 ValorGrande(metaRecomendada.toInt().toString(), "mL")
-                TextoSub("Janela IA: $janela")
+                TextoSub("Janela automática: $janela")
                 Spacer(Modifier.weight(1f))
                 LinhaChaveValor("Perda prevista", "${pred?.predictedLossMl?.toInt() ?: "--"} mL")
-                LinhaChaveValor("Modo", if (automatico) "Automático (IA)" else "Pausado")
+                LinhaChaveValor("Modo", if (automatico) "Automático" else "Pausado")
                 val ult = irrigacoes.firstOrNull()
                 LinhaChaveValor(
                     "Última rega",
                     ult?.let { "${formatarHora(it.requestedAt)} · ${it.deliveredVolumeMl.toInt()} mL" } ?: "--",
                 )
                 Spacer(Modifier.weight(1f))
-                BotaoIhm("💧 Irrigar agora", vm::irrigarManual)
+                BotaoIhm("Irrigar agora", vm::irrigarManual, ativo = rega == null && perfil != null)
                 Spacer(Modifier.height(8.dp))
                 BotaoIhm(
-                    if (automatico) "⏸ Pausar automático" else "▶ Retomar automático",
+                    if (automatico) "Pausar automático" else "Retomar automático",
                     vm::alternarModoAutomatico,
                     primario = false,
+                    ativo = rega == null,
                 )
             }
         }

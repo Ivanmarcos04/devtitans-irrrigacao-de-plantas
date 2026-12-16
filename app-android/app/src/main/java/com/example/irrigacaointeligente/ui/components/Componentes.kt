@@ -53,9 +53,9 @@ fun Cartao(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                titulo.uppercase(),
+                titulo,
                 color = Cores.Mutado,
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.5.sp,
                 maxLines = 1,
@@ -101,7 +101,7 @@ fun LinhaChaveValor(chave: String, valor: String) {
     Column {
         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
             Text(chave, fontSize = 12.sp, color = Cores.Mutado, modifier = Modifier.weight(1f))
-            Text(valor, fontSize = 12.sp, color = Cores.Texto, fontWeight = FontWeight.Medium)
+            Text(valor, fontSize = 12.sp, color = Cores.Texto, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.2f))
         }
         HorizontalDivider(color = Cores.Linha)
     }
@@ -122,9 +122,10 @@ fun Etiqueta(texto: String, cor: Color) {
 }
 
 @Composable
-fun BotaoIhm(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier, primario: Boolean = true) {
+fun BotaoIhm(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier, primario: Boolean = true, ativo: Boolean = true) {
     Button(
         onClick = onClick,
+        enabled = ativo,
         modifier = modifier.fillMaxWidth().height(46.dp),
         shape = RoundedCornerShape(10.dp),
         contentPadding = PaddingValues(horizontal = 12.dp),

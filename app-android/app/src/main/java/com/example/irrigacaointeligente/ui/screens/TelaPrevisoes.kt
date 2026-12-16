@@ -64,11 +64,11 @@ fun TelaPrevisoes(vm: IhmViewModel) {
     val hoje = dataLocal(agora)
     val dias = (-5L..2L).map { hoje.plusDays(it) }
 
-    val prevPorDia = remember(previsoes) {
-        previsoes.groupBy { dataLocal(it.timestamp) }.mapValues { (_, v) -> v.maxByOrNull { it.timestamp } }
+    val prevPorDia = remember(previsoes, perfil) {
+        previsoes.filter { it.profileId == perfil?.id }.groupBy { dataLocal(it.timestamp) }.mapValues { (_, v) -> v.maxByOrNull { it.timestamp } }
     }
-    val aplicadoPorDia = remember(irrigacoes) {
-        irrigacoes.groupBy { dataLocal(it.requestedAt) }
+    val aplicadoPorDia = remember(irrigacoes, perfil) {
+        irrigacoes.filter { it.profileId == perfil?.id }.groupBy { dataLocal(it.requestedAt) }
             .mapValues { (_, v) -> v.sumOf { it.deliveredVolumeMl.toDouble() }.toFloat() }
     }
 
@@ -79,18 +79,20 @@ fun TelaPrevisoes(vm: IhmViewModel) {
         leituras.filter { it.instante >= ref - 12 * HORA_MS }
             .map { Offset((it.instante - ref) / HORA_MS.toFloat(), it.soilMoisturePercent) }
     }
-    val prevista = remember(ultima?.soilMoisturePercent, perfil, ref) {
+    val prevista = remember(ultima?.soilMoisturePercent, perfil, ref, latestPred) {
         val p = perfil
         val u = ultima?.soilMoisturePercent
         if (p == null || u == null) emptyList()
-        else ModeloAmbiente.preverUmidade(ref, u, p, horas = 12)
+        else ModeloAmbiente.preverUmidade(ref, u, p, horas = 12, meta = latestPred?.recommendedVolumeMl ?: metaPadraoMl(p))
             .map { (t, v) -> Offset((t - ref) / HORA_MS.toFloat(), v) }
     }
 
+    val rega by vm.rega.collectAsStateWithLifecycle()
     val metaExibida = latestPred?.recommendedVolumeMl ?: metaPadraoMl(perfil)
     val vpdAtual = ultima?.let { it.vpd ?: calcularVpd(it.airTemperature, it.airHumidity) }
 
-    if (editandoMeta) {
+    androidx.compose.runtime.LaunchedEffect(rega != null) { if (rega != null) editandoMeta = false }
+    if (editandoMeta && rega == null) {
         DialogAjustarMeta(
             atualMl = metaExibida.toInt(),
             aoConfirmar = { novo ->
@@ -104,7 +106,7 @@ fun TelaPrevisoes(vm: IhmViewModel) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(2f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Cartao(
-                "Perda hídrica prevista (IA) × água aplicada",
+                "Previsão e consumo",
                 Modifier.fillMaxWidth().weight(1f),
                 extra = {
                     Legenda(
@@ -124,7 +126,7 @@ fun TelaPrevisoes(vm: IhmViewModel) {
                             else -> nomeDiaCurto(d)
                         }
                     },
-                    series = listOf(SerieBarras(perdaPrevista, Cores.Roxo), SerieBarras(aplicado, Cores.Azul)),
+                    series = listOf(SerieBarras(perdaPrevista, Cores.Roxo, "Perda prevista"), SerieBarras(aplicado, Cores.Azul, "Aplicado")),
                     yMax = arredondarEscala(((perdaPrevista + aplicado).filterNotNull().maxOrNull() ?: 0f)),
                     previsaoDesde = 6,
                 )
@@ -135,7 +137,7 @@ fun TelaPrevisoes(vm: IhmViewModel) {
                 extra = { Legenda(listOf("Medida" to Cores.Azul, "Prevista" to Cores.Roxo)) },
             ) {
                 GraficoLinha(
-                    series = listOf(Serie(medida, Cores.Azul), Serie(prevista, Cores.Roxo, tracejada = true)),
+                    series = listOf(Serie(medida, Cores.Azul, "Medida", "%"), Serie(prevista, Cores.Roxo, "Prevista", "%", tracejada = true)),
                     xMin = -12f,
                     xMax = 12f,
                     yEsq = 0f..100f,
@@ -149,21 +151,25 @@ fun TelaPrevisoes(vm: IhmViewModel) {
                 )
             }
         }
-        Cartao("Recomendação da IA (.tflite + VPD)", Modifier.weight(1f).fillMaxHeight()) {
+        Cartao("Meta simulada", Modifier.weight(1f).fillMaxHeight()) {
             ValorGrande(metaExibida.toInt().toString(), "mL")
-            TextoSub("Janela recomendada: ${latestPred?.recommendedWindow ?: "--"}")
+            TextoSub("Janela recomendada: ${perfil?.let { ModeloAmbiente.janelaFormatada(it) } ?: "--"}")
             Spacer(Modifier.weight(1f))
             LinhaChaveValor("Perda prevista", "${latestPred?.predictedLossMl?.toInt() ?: "--"} mL")
             LinhaChaveValor("VPD atual", "${vpdAtual?.fmt(2) ?: "--"} kPa")
             LinhaChaveValor("Perfil", perfil?.name ?: "--")
             LinhaChaveValor(
-                "Status da previsão",
-                if (latestPred?.wasExecuted == true) "Executada" else "Pendente",
+                "Status",
+                when (latestPred?.wasExecuted) {
+                    true -> "Executada"
+                    false -> "Pendente"
+                    null -> "Padrão do perfil"
+                },
             )
             Spacer(Modifier.weight(1f))
-            BotaoIhm("✔ Executar meta recomendada", vm::executarRecomendacaoIa)
+            BotaoIhm("Executar meta", vm::executarRecomendacaoIa, ativo = perfil != null && rega == null && latestPred?.wasExecuted != true)
             Spacer(Modifier.height(8.dp))
-            BotaoIhm("✎ Ajustar meta (mL)", { editandoMeta = true }, primario = false)
+            BotaoIhm("Ajustar meta (mL)", { editandoMeta = true }, primario = false, ativo = perfil != null && rega == null)
         }
     }
 }
@@ -178,13 +184,13 @@ private fun DialogAjustarMeta(atualMl: Int, aoConfirmar: (Int) -> Unit, aoCancel
             OutlinedTextField(
                 value = texto,
                 onValueChange = { texto = it.filter { c -> c.isDigit() } },
-                label = { Text("Volume alvo (mL)") },
+                label = { Text("Volume de 20 a 2000 mL") },
                 singleLine = true,
             )
         },
         confirmButton = {
-            TextButton(onClick = {
-                val valor = texto.toIntOrNull()?.coerceIn(20, 2000) ?: atualMl
+            TextButton(enabled = texto.toIntOrNull() in 20..2000, onClick = {
+                val valor = texto.toInt()
                 aoConfirmar(valor)
             }) { Text("Salvar") }
         },

@@ -2,7 +2,13 @@ package com.example.irrigacaointeligente.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.example.irrigacaointeligente.domain.fmt
+import kotlin.math.abs
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -27,6 +33,8 @@ import kotlin.math.min
 data class Serie(
     val pontos: List<Offset>,
     val cor: Color,
+    val nome: String,
+    val unidade: String,
     val eixoDireito: Boolean = false,
     val tracejada: Boolean = false,
     val preenchimento: Color? = null,
@@ -34,7 +42,37 @@ data class Serie(
 
 data class Faixa(val de: Float, val ate: Float, val cor: Color)
 
-data class SerieBarras(val valores: List<Float?>, val cor: Color)
+data class SerieBarras(val valores: List<Float?>, val cor: Color, val nome: String)
+
+private fun Modifier.consultar(cursor: MutableState<Float?>) =
+    pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull() ?: continue
+                when (event.type) {
+                    PointerEventType.Exit -> cursor.value = null
+                    PointerEventType.Enter, PointerEventType.Move, PointerEventType.Press ->
+                        cursor.value = change.position.x
+                }
+            }
+        }
+    }
+
+private fun DrawScope.detalhe(medidor: TextMeasurer, x: Float, linhas: List<String>) {
+    val texto = medidor.measure(linhas.joinToString("\n"),
+        TextStyle(color = Cores.Texto, fontSize = 12.sp, lineHeight = 17.sp))
+    val margem = 9.dp.toPx()
+    val largura = texto.size.width + margem * 2
+    val altura = texto.size.height + margem * 2
+    val esquerda = (if (x + margem + largura < size.width) x + margem else x - margem - largura)
+        .coerceAtLeast(0f)
+    drawLine(Cores.Texto.copy(alpha = .65f), Offset(x, 0f), Offset(x, size.height - 18.dp.toPx()), 1.dp.toPx())
+    val canto = Offset(esquerda, margem)
+    drawRoundRect(Cores.Fundo.copy(alpha = .97f), canto, Size(largura, altura), CornerRadius(margem))
+    drawRoundRect(Cores.Mutado, canto, Size(largura, altura), CornerRadius(margem), style = Stroke(1.dp.toPx()))
+    drawText(texto, topLeft = canto + Offset(margem, margem))
+}
 
 private val estiloEixo = TextStyle(color = Cores.Mutado, fontSize = 10.sp)
 
@@ -64,9 +102,13 @@ fun GraficoLinha(
     marcadoresX: List<Float> = emptyList(),
     previsaoDesdeX: Float? = null,
     divisoesX: Int = 6,
+    detalheX: (Float) -> String = rotuloX,
 ) {
     val medidor = rememberTextMeasurer()
-    Canvas(modifier.fillMaxSize()) {
+    val cursor = remember { mutableStateOf<Float?>(null) }
+    Canvas(modifier.fillMaxSize().consultar(cursor).semantics {
+        contentDescription = "Gráfico de " + series.joinToString { it.nome }
+    }) {
         val pl = 42.dp.toPx()
         val pr = if (yDir != null) 38.dp.toPx() else 10.dp.toPx()
         val pt = 8.dp.toPx()
@@ -147,6 +189,23 @@ fun GraficoLinha(
                 drawCircle(Cores.Azul, 4.dp.toPx(), Offset(x, pt + 6.dp.toPx()))
             }
         }
+        if (series.all { it.pontos.isEmpty() }) {
+            texto(medidor, "Sem leituras", center, .5f, .5f)
+        }
+        cursor.value?.let { mouse ->
+            val alvo = xMin + ((mouse - pl) / w).coerceIn(0f, 1f) * (xMax - xMin)
+            val ponto = series.asSequence().flatMap { it.pontos.asSequence() }
+                .filter { it.x in xMin..xMax }.minByOrNull { abs(it.x - alvo) } ?: return@let
+            val x = px(ponto.x)
+            val linhas = mutableListOf(detalheX(ponto.x))
+            series.forEach { s ->
+                s.pontos.firstOrNull { it.x == ponto.x }?.let { p ->
+                    drawCircle(s.cor, 4.dp.toPx(), Offset(x, py(p.y, s.eixoDireito)))
+                    linhas.add("${s.nome}  ${p.y.fmt(if (s.unidade == "kPa") 2 else 1)} ${s.unidade}")
+                }
+            }
+            detalhe(medidor, x, linhas)
+        }
     }
 }
 
@@ -159,7 +218,10 @@ fun GraficoBarras(
     previsaoDesde: Int? = null,
 ) {
     val medidor = rememberTextMeasurer()
-    Canvas(modifier.fillMaxSize()) {
+    val cursor = remember { mutableStateOf<Float?>(null) }
+    Canvas(modifier.fillMaxSize().consultar(cursor).semantics {
+        contentDescription = "Gráfico de " + series.joinToString { it.nome }
+    }) {
         val pl = 42.dp.toPx()
         val pr = 10.dp.toPx()
         val pt = 8.dp.toPx()
@@ -192,6 +254,14 @@ fun GraficoBarras(
                     Size(bw - 2.dp.toPx(), pt + h - topo),
                 )
             }
+        }
+        cursor.value?.let { mouse ->
+            val i = ((mouse - pl) / gw).toInt().coerceIn(0, n - 1)
+            val linhas = listOf(rotulos[i]) + series.map { s ->
+                val valor = s.valores.getOrNull(i)?.let { "${it.fmt()} mL" } ?: "—"
+                "${s.nome}  $valor"
+            }
+            detalhe(medidor, pl + gw * (i + .5f), linhas)
         }
     }
 }

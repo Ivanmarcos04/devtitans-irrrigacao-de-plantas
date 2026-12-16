@@ -13,9 +13,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.irrigacaointeligente.domain.compararConsumo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +58,14 @@ fun TelaIrrigacao(vm: IhmViewModel) {
     val irrigacoes by vm.irrigacoes7d.collectAsStateWithLifecycle()
     val amostras by vm.amostrasVazaoUltima.collectAsStateWithLifecycle()
 
+    var periodo by rememberSaveable { mutableIntStateOf(7) }
+    var origem by rememberSaveable { mutableStateOf("Todas") }
+    val perfis by vm.allProfiles.collectAsStateWithLifecycle()
     val hoje = dataLocal(agora)
+    val filtrados = irrigacoes.filter {
+        dataLocal(it.requestedAt) >= hoje.minusDays(periodo - 1L) &&
+            (origem == "Todas" || nomeOrigem(it.triggerSource) == origem)
+    }
     val dias = (-6L..0L).map { hoje.plusDays(it) }
     val porDia = remember(irrigacoes, hoje) { irrigacoes.groupBy { dataLocal(it.requestedAt) } }
     val meta = dias.map { d -> porDia[d]?.sumOf { it.targetVolumeMl.toDouble() }?.toFloat() ?: 0f }
@@ -74,6 +85,7 @@ fun TelaIrrigacao(vm: IhmViewModel) {
 
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(2f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextoSub(compararConsumo(irrigacoes, agora))
             Cartao(
                 "Consumo de água · 7 dias",
                 Modifier.fillMaxWidth().weight(1f),
@@ -81,7 +93,7 @@ fun TelaIrrigacao(vm: IhmViewModel) {
             ) {
                 GraficoBarras(
                     rotulos = dias.map { nomeDiaCurto(it) },
-                    series = listOf(SerieBarras(meta, Cores.Meta), SerieBarras(real, Cores.Azul)),
+                    series = listOf(SerieBarras(meta, Cores.Meta, "Meta"), SerieBarras(real, Cores.Azul, "Entregue")),
                     yMax = arredondarEscala((meta + real).maxOrNull() ?: 0f),
                 )
             }
@@ -94,7 +106,7 @@ fun TelaIrrigacao(vm: IhmViewModel) {
                 },
             ) {
                 GraficoLinha(
-                    series = listOf(Serie(serieVazao, Cores.Turquesa, preenchimento = Cores.Turquesa.copy(alpha = .25f))),
+                    series = listOf(Serie(serieVazao, Cores.Turquesa, "Vazão", "mL/min", preenchimento = Cores.Turquesa.copy(alpha = .25f))),
                     xMin = 0f,
                     xMax = duracaoMax,
                     yEsq = 0f..500f,
@@ -104,37 +116,60 @@ fun TelaIrrigacao(vm: IhmViewModel) {
                 )
             }
         }
-        Cartao("Eventos de irrigação", Modifier.weight(1f).fillMaxHeight()) {
+        Cartao("Histórico de regas", Modifier.weight(1.25f).fillMaxHeight()) {
+            Row {
+                Filtro(if (periodo == 1) "Hoje" else "$periodo dias", listOf("Hoje", "3 dias", "7 dias")) {
+                    periodo = it.first().digitToIntOrNull() ?: 1
+                }
+                Filtro(origem, listOf("Todas", "Automática", "Manual", "Meta", "Emergência")) { origem = it }
+            }
+            if (filtrados.isEmpty()) TextoSub("Nenhuma rega com esses filtros.")
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(irrigacoes, key = { it.id }) { EventoIrrigacao(it) }
+                items(filtrados, key = { it.id }) { evento ->
+                    EventoIrrigacao(evento, perfis.find { it.id == evento.profileId }?.name)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun EventoIrrigacao(irr: IrrigationEventEntity) {
-    val duracaoS = irr.completedAt?.let { ((it - irr.requestedAt) / SEGUNDO_MS).coerceAtLeast(1) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(Cores.CartaoInterno)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.width(54.dp)) {
-            Text(formatarHora(irr.requestedAt), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Cores.Texto)
-            Text(nomeDiaCurto(dataLocal(irr.requestedAt)), fontSize = 10.sp, color = Cores.Mutado)
+private fun Filtro(valor: String, opcoes: List<String>, selecionar: (String) -> Unit) {
+    var aberto by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { aberto = true }) { Text("$valor ▾") }
+        DropdownMenu(expanded = aberto, onDismissRequest = { aberto = false }) {
+            opcoes.forEach { item ->
+                DropdownMenuItem(text = { Text(item) }, onClick = { selecionar(item); aberto = false })
+            }
         }
-        Column(Modifier.weight(1f)) {
-            Text("${irr.deliveredVolumeMl.toInt()} mL (${irr.status})", fontSize = 12.sp, color = Cores.Texto)
-            TextoSub("meta ${irr.targetVolumeMl.toInt()} mL${duracaoS?.let { " · ${it}s" } ?: ""}")
+    }
+}
+
+private fun nomeOrigem(origem: String) = when (origem) {
+    "AI_AUTO" -> "Automática"
+    "RECOMMENDED" -> "Meta"
+    "EMERGENCY" -> "Emergência"
+    else -> "Manual"
+}
+
+@Composable
+private fun EventoIrrigacao(irr: IrrigationEventEntity, perfil: String?) {
+    val estado = when (irr.status) {
+        "COMPLETED" -> "Concluída"
+        "RUNNING" -> "Em curso"
+        "STOPPED" -> "Parada"
+        "INTERRUPTED" -> "Interrompida"
+        else -> "Falha"
+    }
+    val segundos = irr.completedAt?.let { ((it - irr.requestedAt) / SEGUNDO_MS).coerceAtLeast(0) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Cores.CartaoInterno).padding(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextoSub("${nomeDiaCurto(dataLocal(irr.requestedAt))} · ${formatarHora(irr.requestedAt)}")
+            Etiqueta(nomeOrigem(irr.triggerSource), Cores.Turquesa)
         }
-        when (irr.triggerSource) {
-            "AI_AUTO" -> Etiqueta("IA / AUTO", Cores.Roxo)
-            "EMERGENCY" -> Etiqueta("EMERG.", Cores.Vermelho)
-            else -> Etiqueta("MANUAL", Cores.Ambar)
-        }
+        Text("${irr.deliveredVolumeMl.toInt()} / ${irr.targetVolumeMl.toInt()} mL · $estado",
+            fontSize = 14.sp, color = Cores.Texto, fontWeight = FontWeight.SemiBold)
+        TextoSub(listOfNotNull(perfil, segundos?.let { "$it s" }).joinToString(" · "))
     }
 }

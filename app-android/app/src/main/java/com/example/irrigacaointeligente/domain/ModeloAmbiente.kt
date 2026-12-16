@@ -13,7 +13,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-val LocalePtBr: Locale = Locale("pt", "BR")
+val LocalePtBr: Locale = Locale.forLanguageTag("pt-BR")
 private val zona: ZoneId get() = ZoneId.systemDefault()
 private val fmtHora = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -69,19 +69,14 @@ fun umidadeParaAdcBruto(percentual: Float): Int {
     return (3200f - (p / 100f) * (3200f - 1300f)).roundToInt()
 }
 
-fun emojiPerfil(perfil: PlantProfileEntity?): String {
-    val tipo = (perfil?.plantType ?: "") + " " + (perfil?.name ?: "")
-    return when {
-        tipo.contains("Suculenta", ignoreCase = true) || tipo.contains("Cacto", ignoreCase = true) -> "🌵"
-        tipo.contains("Ornamental", ignoreCase = true) || tipo.contains("Ixória", ignoreCase = true) -> "🌺"
-        else -> "🌿"
-    }
-}
+fun PlantProfileEntity.permiteRega(hora: Double): Boolean =
+    if (windowStartHour < windowEndHour) hora >= windowStartHour && hora < windowEndHour
+    else windowStartHour > windowEndHour && (hora >= windowStartHour || hora < windowEndHour)
 
 /** Meta padrão (mL) derivada da faixa de umidade do perfil (para elevar da mínima até a máxima). */
 fun metaPadraoMl(perfil: PlantProfileEntity?): Float {
     if (perfil == null) return 180f
-    val faixa = (perfil.maxSoilMoisture - perfil.minSoilMoisture).coerceAtLeast(10f)
+    val faixa = (perfil.maxSoilMoisture - perfil.minSoilMoisture).coerceAtLeast(1f)
     return (faixa / ModeloAmbiente.GANHO_UMIDADE_POR_ML).roundToInt().toFloat()
 }
 
@@ -123,15 +118,16 @@ object ModeloAmbiente {
         perfil: PlantProfileEntity,
         horas: Int = 12,
         passoMin: Int = 30,
+        meta: Float = metaPadraoMl(perfil),
     ): List<Pair<Long, Float>> {
         val passoMs = passoMin * MINUTO_MS
         var u = umidadeAtual
-        val meta = metaPadraoMl(perfil)
         val pontos = mutableListOf(inicio to u)
         for (i in 1..(horas * 60 / passoMin)) {
             val t = inicio + i * passoMs
             u -= perdaPorHora(horaDoDia(t), perfil) * passoMin / 60f
-            if (u <= perfil.minSoilMoisture) {
+            u = u.coerceAtLeast(0f)
+            if (u <= perfil.minSoilMoisture && perfil.permiteRega(horaDoDia(t))) {
                 u = (u + meta * GANHO_UMIDADE_POR_ML).coerceAtMost(perfil.maxSoilMoisture)
             }
             pontos += t to u

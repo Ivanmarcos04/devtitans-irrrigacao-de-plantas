@@ -77,12 +77,16 @@ fun TelaClima(vm: IhmViewModel) {
                 },
             ) {
                 GraficoLinha(
-                    series = listOf(Serie(temp, Cores.Ambar), Serie(ur, Cores.Turquesa, eixoDireito = true)),
+                    series = listOf(Serie(temp, Cores.Ambar, "Temperatura", "°C"), Serie(ur, Cores.Turquesa, "Umidade do ar", "%", eixoDireito = true)),
                     xMin = xMin,
                     xMax = 0f,
                     yEsq = 15f..35f,
                     yDir = 30f..100f,
                     rotuloX = rotuloX,
+                    detalheX = {
+                        val t = ref + (it * HORA_MS).toLong()
+                        "${nomeDiaCurto(dataLocal(t))} · ${formatarHora(t)}"
+                    },
                     rotuloYEsq = { "${it.toInt()}°" },
                     rotuloYDir = { "${it.toInt()}%" },
                     divisoesX = if (seteDias) 7 else 8,
@@ -99,16 +103,20 @@ fun TelaClima(vm: IhmViewModel) {
         }
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Cartao(
-                "VPD (déficit de pressão de vapor · entrada da IA)",
+                "VPD (déficit de pressão de vapor)",
                 Modifier.weight(3f).fillMaxHeight(),
                 extra = { Legenda(listOf("VPD (kPa)" to Cores.Roxo, "ideal 0,4–1,2" to Cores.Verde, "alto > 1,2" to Cores.Ambar)) },
             ) {
                 GraficoLinha(
-                    series = listOf(Serie(vpd, Cores.Roxo, preenchimento = Cores.Roxo.copy(alpha = .2f))),
+                    series = listOf(Serie(vpd, Cores.Roxo, "VPD", "kPa", preenchimento = Cores.Roxo.copy(alpha = .2f))),
                     xMin = xMin,
                     xMax = 0f,
                     yEsq = 0f..2f,
                     rotuloX = rotuloX,
+                    detalheX = {
+                        val t = ref + (it * HORA_MS).toLong()
+                        "${nomeDiaCurto(dataLocal(t))} · ${formatarHora(t)}"
+                    },
                     rotuloYEsq = { it.fmt() },
                     faixas = listOf(
                         Faixa(0f, 0.4f, Color(0x1455BB88)),
@@ -118,10 +126,10 @@ fun TelaClima(vm: IhmViewModel) {
                     divisoesX = if (seteDias) 7 else 8,
                 )
             }
-            Cartao("Evapotranspiração (.tflite + VPD)", Modifier.weight(1f).fillMaxHeight()) {
-                TextoSub("O VPD combina Temperatura e Umidade do Ar (DHT11) para estimar a demanda evaporativa da atmosfera.")
+            Cartao("Demanda hídrica", Modifier.weight(1f).fillMaxHeight()) {
+                TextoSub("O VPD combina a temperatura e a umidade do ar.")
                 Spacer(Modifier.height(10.dp))
-                TextoSub("VPD alto indica maior perda hídrica da planta e orienta a meta em mL calculada pela IA.")
+                TextoSub("Quanto maior o VPD, maior a tendência de perda de água pela planta.")
             }
         }
     }

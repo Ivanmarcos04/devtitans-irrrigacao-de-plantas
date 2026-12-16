@@ -12,9 +12,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+    primary = Cores.Turquesa,
+    secondary = Cores.Azul,
+    tertiary = Cores.Roxo,
+    surface = Cores.Cartao,
+    onPrimary = Cores.Fundo
 )
 
 private val LightColorScheme = lightColorScheme(

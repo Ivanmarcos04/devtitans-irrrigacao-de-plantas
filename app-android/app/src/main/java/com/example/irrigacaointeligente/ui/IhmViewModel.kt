@@ -18,10 +18,10 @@ import com.example.irrigacaointeligente.domain.MINUTO_MS
 import com.example.irrigacaointeligente.domain.SEGUNDO_MS
 import com.example.irrigacaointeligente.domain.calcularVpd
 import com.example.irrigacaointeligente.domain.inicioDoDia
-import com.example.irrigacaointeligente.domain.metaPadraoMl
 import com.example.irrigacaointeligente.service.MotorIrrigacao
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -77,7 +77,7 @@ class IhmViewModel(
     val activeProfile: StateFlow<PlantProfileEntity?> = repo.activeProfile.estado(null)
     val allProfiles: StateFlow<List<PlantProfileEntity>> = repo.allProfiles.estado(emptyList())
     val latestTelemetry: StateFlow<TelemetryEntity?> = repo.latestTelemetry.estado(null)
-    val latestPrediction: StateFlow<AiPredictionEntity?> = repo.latestAiPrediction.estado(null)
+
 
     /** Últimas 24 h agregadas a cada 5 min. */
     val telemetria24h: StateFlow<List<PontoTelemetria>> = minuto.flatMapLatest { ref ->
@@ -115,28 +115,34 @@ class IhmViewModel(
         repo.getWaterConsumptionSince(inicioDoDia(ref))
     }.estado(0f)
 
-    val valvulaAberta: StateFlow<Boolean> = motor.valvulaAberta
+    val latestPrediction = combine(previsoes7d, activeProfile, agora) { lista, perfil, agora ->
+        lista.filter { it.profileId == perfil?.id && it.timestamp in inicioDoDia(agora)..agora }
+            .maxWithOrNull(compareBy<AiPredictionEntity> { it.timestamp }.thenBy { it.id })
+    }.estado(null)
+
+    val rega = motor.rega
+    fun parar() = motor.parar()
     val modoAutomatico: StateFlow<Boolean> = motor.modoAutomatico
     val fluxoInstantaneo: StateFlow<Float> = motor.fluxoInstantaneo
 
-    fun irrigarManual() {
-        val meta = latestPrediction.value?.recommendedVolumeMl ?: metaPadraoMl(activeProfile.value)
-        viewModelScope.launch { motor.acionarIrrigacao(meta, "MANUAL") }
-    }
+    fun irrigarManual() = iniciar(false)
 
-    fun executarRecomendacaoIa() {
-        val pred = latestPrediction.value
-        val meta = pred?.recommendedVolumeMl ?: metaPadraoMl(activeProfile.value)
-        viewModelScope.launch { motor.acionarIrrigacao(meta, "AI_AUTO", pred?.id) }
+    fun executarRecomendacaoIa() = iniciar(true)
+
+    private fun iniciar(recomendacao: Boolean) {
+        val id = activeProfile.value?.id ?: return
+        viewModelScope.launch { motor.acionarIrrigacao(id, recomendacao) }
     }
 
     fun ajustarMetaIa(novoVolumeMl: Float) {
-        viewModelScope.launch { motor.atualizarMetaIa(novoVolumeMl) }
+        val id = activeProfile.value?.id ?: return
+        viewModelScope.launch { motor.atualizarMetaIa(id, novoVolumeMl) }
     }
 
     fun alternarModoAutomatico() = motor.alternarModoAutomatico()
 
     fun selecionarPerfilAtivo(profileId: Long) {
+        if (rega.value != null) return
         viewModelScope.launch { repo.selectActiveProfile(profileId) }
     }
 

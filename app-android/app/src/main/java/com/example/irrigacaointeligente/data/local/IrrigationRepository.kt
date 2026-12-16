@@ -13,8 +13,6 @@ class IrrigationRepository(private val db: AppDatabase) {
     val activeProfile: Flow<PlantProfileEntity?> = db.plantProfileDao().observeActiveProfile()
     val allProfiles: Flow<List<PlantProfileEntity>> = db.plantProfileDao().observeAll()
     val recentIrrigations: Flow<List<IrrigationEventEntity>> = db.irrigationEventDao().observeRecentEvents()
-    val latestAiPrediction: Flow<AiPredictionEntity?> = db.aiPredictionDao().observeLatestPrediction()
-
     fun getTelemetryHistory(sinceTimestamp: Long): Flow<List<TelemetryEntity>> =
         db.telemetryDao().observeSince(sinceTimestamp)
 
@@ -30,7 +28,7 @@ class IrrigationRepository(private val db: AppDatabase) {
     fun getWaterConsumptionSince(sinceTimestamp: Long): Flow<Float> =
         db.irrigationEventDao().observeTotalWaterUsedSince(sinceTimestamp)
 
-    // Escritas para o simulador (hoje) e para o MQTT / IA (na integração)
+
     suspend fun saveTelemetry(reading: TelemetryEntity) {
         db.telemetryDao().insert(reading)
     }

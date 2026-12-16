@@ -7,7 +7,7 @@ import com.example.irrigacaointeligente.service.IrrigationForegroundService
 import com.example.irrigacaointeligente.service.MotorIrrigacao
 
 class IrrigacaoApp : Application() {
-    val database: AppDatabase by lazy { AppDatabase.getInstance(this) }
+    val database: AppDatabase by lazy { AppDatabase.criar(this) }
     val repository: IrrigationRepository by lazy { IrrigationRepository(database) }
     val motor: MotorIrrigacao by lazy { MotorIrrigacao(database, repository) }
 

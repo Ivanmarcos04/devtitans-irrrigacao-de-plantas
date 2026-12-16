@@ -1,6 +1,7 @@
 package com.example.irrigacaointeligente.data.mock
 
 import androidx.room.withTransaction
+import com.example.irrigacaointeligente.domain.permiteRega
 import com.example.irrigacaointeligente.data.local.AppDatabase
 import com.example.irrigacaointeligente.data.local.entity.AiPredictionEntity
 import com.example.irrigacaointeligente.data.local.entity.IrrigationEventEntity
@@ -27,8 +28,9 @@ import kotlin.random.Random
 object MockDataSeeder {
 
     suspend fun seedIfEmpty(db: AppDatabase) {
-        if (db.telemetryDao().count() > 0) return
-        db.withTransaction { popular(db) }
+        db.withTransaction {
+            if (db.telemetryDao().count() == 0) popular(db)
+        }
     }
 
     private suspend fun popular(db: AppDatabase) {
@@ -90,7 +92,8 @@ object MockDataSeeder {
             val ur = ModeloAmbiente.umidadeAr(temp) + (rnd.nextFloat() - 0.5f) * 2f
             val vpd = calcularVpd(temp, ur)
 
-            if (solo <= perfil.minSoilMoisture) {
+            solo = solo.coerceAtLeast(0f)
+            if (solo <= perfil.minSoilMoisture && perfil.permiteRega(hora) && ts + MINUTO_MS <= agora) {
                 val entregue = metaMl * (0.93f + rnd.nextFloat() * 0.12f)
                 val duracaoS = ModeloAmbiente.duracaoSegundos(entregue)
                 val fim = ts + duracaoS * SEGUNDO_MS
@@ -168,7 +171,7 @@ object MockDataSeeder {
         val janela = ModeloAmbiente.janelaFormatada(perfil)
         val previsoes = (-5L..2L).map { d ->
             val dia = hoje.plusDays(d)
-            val tsDia = if (d == 0L) agora else inicioDoDia(dia) + 6 * HORA_MS
+            val tsDia = if (d == 0L) agora else inicioDoDia(dia)
             val aplicadoDia = eventos.filter { dataLocal(it.requestedAt) == dia }
                 .sumOf { it.deliveredVolumeMl.toDouble() }.toFloat()
             val perdaPrevista = if (d < 0 && aplicadoDia > 0f) {

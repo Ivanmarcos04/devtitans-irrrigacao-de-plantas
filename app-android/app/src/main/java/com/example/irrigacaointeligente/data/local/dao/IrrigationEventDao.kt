@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface IrrigationEventDao {
+    @Query("UPDATE irrigation_events SET status = 'INTERRUPTED', completedAt = :now WHERE status = 'RUNNING'")
+    suspend fun interruptPending(now: Long)
+
     @Insert
     suspend fun insert(event: IrrigationEventEntity): Long
 
