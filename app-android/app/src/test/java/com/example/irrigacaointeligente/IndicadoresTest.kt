@@ -2,6 +2,9 @@ package com.example.irrigacaointeligente
 
 import com.example.irrigacaointeligente.data.local.entity.*
 import com.example.irrigacaointeligente.domain.*
+import java.time.Instant
+import java.time.LocalDate
+import java.util.TimeZone
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -16,6 +19,24 @@ class IndicadoresTest {
             windowStartHour = 6,
             windowEndHour = 9,
         )
+
+    @Test
+    fun relogioERegaSeguemManausMesmoComAparelhoEmOutroFuso() {
+        val original = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
+            val meiaNoite = Instant.parse("2026-12-16T04:00:00Z").toEpochMilli()
+            assertEquals("23:59", formatarHora(meiaNoite - 1))
+            assertEquals(LocalDate.of(2026, 12, 15), dataLocal(meiaNoite - 1))
+            assertEquals("00:00", formatarHora(meiaNoite))
+            assertEquals(meiaNoite, inicioDoDia(meiaNoite + HORA_MS))
+            assertFalse(perfil.permiteRega(horaDoDia(meiaNoite + 6 * HORA_MS - 1)))
+            assertTrue(perfil.permiteRega(horaDoDia(meiaNoite + 6 * HORA_MS)))
+            assertFalse(perfil.permiteRega(horaDoDia(meiaNoite + 9 * HORA_MS)))
+        } finally {
+            TimeZone.setDefault(original)
+        }
+    }
 
     @Test
     fun janelas() {

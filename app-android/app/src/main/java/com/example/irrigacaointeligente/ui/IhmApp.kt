@@ -84,7 +84,7 @@ fun IhmApp(vm: IhmViewModel = viewModel(factory = IhmViewModel.Factory)) {
                 if (!estreito) {
                     Spacer(Modifier.weight(1f))
                     Text(
-                        "Simulação   •   " + formatarHora(agora),
+                        "Manaus   •   " + formatarHora(agora),
                         color = Cores.Turquesa,
                         fontSize = 13.sp,
                     )

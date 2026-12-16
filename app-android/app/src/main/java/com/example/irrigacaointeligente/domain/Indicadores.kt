@@ -3,7 +3,6 @@ package com.example.irrigacaointeligente.domain
 import com.example.irrigacaointeligente.data.local.entity.IrrigationEventEntity
 import com.example.irrigacaointeligente.data.local.entity.TelemetryEntity
 import java.time.Instant
-import java.time.ZoneId
 import kotlin.math.abs
 
 fun alerta(t: TelemetryEntity?, agora: Long, min: Float, max: Float, aberta: Boolean): String? =
@@ -24,7 +23,7 @@ fun alerta(t: TelemetryEntity?, agora: Long, min: Float, max: Float, aberta: Boo
 fun compararConsumo(eventos: List<IrrigationEventEntity>, agora: Long): String {
     val ontem =
         Instant.ofEpochMilli(agora)
-            .atZone(ZoneId.systemDefault())
+            .atZone(FUSO_MANAUS)
             .minusDays(1)
             .toInstant()
             .toEpochMilli()

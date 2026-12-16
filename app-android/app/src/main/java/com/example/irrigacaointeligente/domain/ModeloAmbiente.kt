@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 val LocalePtBr: Locale = Locale.forLanguageTag("pt-BR")
-private val zona: ZoneId get() = ZoneId.systemDefault()
+internal val FUSO_MANAUS: ZoneId = ZoneId.of("America/Manaus")
 private val fmtHora = DateTimeFormatter.ofPattern("HH:mm")
 
 const val SEGUNDO_MS = 1_000L
@@ -23,18 +23,18 @@ const val HORA_MS = 60 * MINUTO_MS
 const val DIA_MS = 24 * HORA_MS
 
 fun horaDoDia(ts: Long): Double {
-    val z = Instant.ofEpochMilli(ts).atZone(zona)
+    val z = Instant.ofEpochMilli(ts).atZone(FUSO_MANAUS)
     return z.hour + z.minute / 60.0 + z.second / 3600.0
 }
 
-fun dataLocal(ts: Long): LocalDate = Instant.ofEpochMilli(ts).atZone(zona).toLocalDate()
+fun dataLocal(ts: Long): LocalDate = Instant.ofEpochMilli(ts).atZone(FUSO_MANAUS).toLocalDate()
 
-fun inicioDoDia(data: LocalDate): Long = data.atStartOfDay(zona).toInstant().toEpochMilli()
+fun inicioDoDia(data: LocalDate): Long = data.atStartOfDay(FUSO_MANAUS).toInstant().toEpochMilli()
 
 fun inicioDoDia(ts: Long, deslocamentoDias: Long = 0): Long =
     inicioDoDia(dataLocal(ts).plusDays(deslocamentoDias))
 
-fun formatarHora(ts: Long): String = Instant.ofEpochMilli(ts).atZone(zona).format(fmtHora)
+fun formatarHora(ts: Long): String = Instant.ofEpochMilli(ts).atZone(FUSO_MANAUS).format(fmtHora)
 
 fun nomeDiaCurto(data: LocalDate): String {
     val dia = when (data.dayOfWeek!!) {
