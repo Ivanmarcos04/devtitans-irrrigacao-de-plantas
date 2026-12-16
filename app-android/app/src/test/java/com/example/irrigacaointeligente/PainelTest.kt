@@ -95,6 +95,24 @@ class PainelTest {
     }
 
     @Test
+    fun editarPerfilAtualizaPreviaESalvaSemAtivar() {
+        with(painel) {
+            onNodeWithText("Perfis").performClick()
+            waitUntil(5000) { onAllNodesWithText("Editar").fetchSemanticsNodes().size == 3 }
+            onAllNodesWithText("Editar")[0].performClick()
+            onNodeWithText("Mínima (%)").performTextReplacement("20")
+            onNodeWithText("20–35%").assertIsDisplayed()
+            onNodeWithText("Salvar").performClick()
+            waitUntil(5000) {
+                onAllNodesWithText("Novo perfil").fetchSemanticsNodes().isNotEmpty() &&
+                    onAllNodesWithText("20–35%").fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithText("Fechar").performClick()
+            onNodeWithText("Hortaliças", substring = true).assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun automaticoRespeitaHorario() {
         val db = app.database
         val repo = app.repository

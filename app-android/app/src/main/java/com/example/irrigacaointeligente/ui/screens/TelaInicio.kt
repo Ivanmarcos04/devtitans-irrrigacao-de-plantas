@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import com.example.irrigacaointeligente.ui.components.Plantinha
+import com.example.irrigacaointeligente.ui.components.Vaso
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -73,6 +76,10 @@ fun TelaInicio(vm: IhmViewModel) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            perfil?.let {
+                val planta = remember(it.name, it.plantType) { Plantinha.para(it.name, it.plantType) }
+                Vaso(planta, Modifier.size(48.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(perfil?.name ?: "Carregando perfil", color = Cores.Texto, fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
